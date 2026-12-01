@@ -74,9 +74,11 @@ popd
 
 # Build XRootD from source
 # Add patches to xrootd source code if needed
-git clone https://github.com/PelicanPlatform/xrootd.git
+# git clone https://github.com/PelicanPlatform/xrootd.git
+git clone https://github.com/matyasselmeci/xrootd.git
 pushd xrootd
-git checkout v6.2.1-pelican
+# git checkout v6.2.1-pelican
+git checkout backport-xrdclhttp-prefetch
 mkdir xrootd_build
 cd xrootd_build
 cmake .. -GNinja
