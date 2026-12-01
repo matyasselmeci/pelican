@@ -78,7 +78,7 @@ popd
 git clone https://github.com/matyasselmeci/xrootd.git
 pushd xrootd
 # git checkout v6.2.1-pelican
-git checkout backport-xrdclhttp-prefetch
+git checkout wip/debug-backport
 mkdir xrootd_build
 cd xrootd_build
 cmake .. -GNinja
