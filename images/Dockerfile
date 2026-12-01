@@ -39,7 +39,7 @@
 # BASE_OS must match the major version of the AlmaLinux base image
 # in the FROM lines below (e.g., "el9" for almalinux:9.x).
 ARG BASE_OS=el9
-ARG OSG_SERIES=26
+ARG OSG_SERIES=25
 ARG OSG_REPO=osg-testing
 
 # For compiling custom/one-off releases of Pelican.
@@ -95,7 +95,7 @@ ARG XROOTD_S3_HTTP_VER=0.6.10
 ARG XROOTD_S3_HTTP_RELEASE=
 # ARG XROOTD_S3_HTTP_RELEASE=".osg${OSG_SERIES}.${BASE_OS}"
 ARG XRDHTTP_PELICAN_SRC_BUILD=false
-ARG XRDHTTP_PELICAN_VER=0.0.14
+ARG XRDHTTP_PELICAN_VER=0.0.13
 ARG XRDHTTP_PELICAN_RELEASE=
 # ARG XRDHTTP_PELICAN_RELEASE="1.osg${OSG_SERIES}.${BASE_OS}"
 ARG XROOTD_MULTIUSER_SRC_BUILD=false
@@ -340,8 +340,8 @@ ARG XROOTD_GID
 # We install from the selected OSG repo and pin the version.
 # NOTE: If you update this version, you must also update the version in
 # github_scripts/osx_install.sh.
-ARG XROOTD_VER="6.2.0"
-ARG XROOTD_RELEASE="1.1.osg${OSG_SERIES}.${BASE_OS}"
+ARG XROOTD_VER="5.9.8"
+ARG XROOTD_RELEASE="1.3.osg${OSG_SERIES}.${BASE_OS}"
 
 # The packages need to be installed in a single dnf command in
 # order to avoid unresolvable dependencies.
@@ -368,6 +368,7 @@ RUN --mount=type=cache,id=dnf-${TARGETPLATFORM},target=/var/cache/dnf,sharing=lo
     xrootd-scitokens \
     xrootd-selinux \
     xrootd-voms \
+    xrdcl-http \
     \
     xrootd-devel \
     xrootd-client-devel \
@@ -431,6 +432,8 @@ RUN --mount=type=cache,id=dnf-${TARGETPLATFORM},target=/var/cache/dnf,sharing=lo
 
   install_requirements() {
     if ! ${have_requirements}; then
+      # nlohmann-json-devel and json-schema-validator-devel come from the
+      # OSG repos.
       dnf install -y --enablerepo=${OSG_REPO} \
             cmake3 \
             gcc-c++ \
@@ -479,7 +482,7 @@ RUN --mount=type=cache,id=dnf-${TARGETPLATFORM},target=/var/cache/dnf,sharing=lo
         else
           git checkout ${!VER}
         fi
-        rpmbuild -bb --build-in-place --define '_topdir /xrootd-build' --with xrootd6 rpm/${REPO}.spec
+        rpmbuild -bb --build-in-place --define '_topdir /xrootd-build' rpm/${REPO}.spec
       )
       # Install the package in case its a dependency of a later package.
       dnf install -y --enablerepo="${OSG_REPO}" /xrootd-build/RPMS/*/${REPO}-*.rpm
