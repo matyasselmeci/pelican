@@ -81,9 +81,24 @@ pushd xrootd
 git checkout wip/debug-backport
 mkdir xrootd_build
 cd xrootd_build
-cmake .. -GNinja
+# Instrument XRootD and its bundled XrdClHttp plugin, including the executable
+# and shared libraries, so ASan can report invalid accesses during the test.
+asan_flags="-fsanitize=address -fno-omit-frame-pointer"
+cmake .. -GNinja \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_C_FLAGS="$asan_flags" \
+  -DCMAKE_CXX_FLAGS="$asan_flags" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" \
+  -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address" \
+  -DCMAKE_MODULE_LINKER_FLAGS="-fsanitize=address"
 ninja
 ninja install
+# Keep reports even if the cache process aborts before Pelican forwards stderr.
+# GITHUB_ENV carries the setting into the subsequent test step.
+export ASAN_OPTIONS="detect_leaks=0:abort_on_error=1:symbolize=1:log_path=/tmp/xrootd-asan"
+if [ -n "${GITHUB_ENV:-}" ]; then
+  echo "ASAN_OPTIONS=$ASAN_OPTIONS" >> "$GITHUB_ENV"
+fi
 # xrootd 6: install the config for the http plugin so xrootd knows how to handle http URLs
 # Can't use curl-plugin.conf from xrdcl-pelican because that refers to libXrdClCurl.so
 # instead of libXrdClHttp.so (new in xrootd 6)
