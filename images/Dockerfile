@@ -384,7 +384,7 @@ RUN --mount=type=cache,id=dnf-${TARGETPLATFORM},target=/var/cache/dnf,sharing=lo
   done
 
   # Install the pinned packages
-  dnf install -y --enablerepo=${OSG_REPO} "${package_names[@]}"
+  dnf install -y --enablerepo="${OSG_REPO}" "${package_names[@]}"
 
   # Pelican is sensitive to the exact XRootD version that is
   # installed, so having just installed a specific set of packages,
@@ -485,7 +485,7 @@ RUN --mount=type=cache,id=dnf-${TARGETPLATFORM},target=/var/cache/dnf,sharing=lo
         rpmbuild -bb --build-in-place --define '_topdir /xrootd-build' rpm/${REPO}.spec
       )
       # Install the package in case its a dependency of a later package.
-      dnf install -y /xrootd-build/RPMS/*/${REPO}-*.rpm
+      dnf install -y --enablerepo="${OSG_REPO}" /xrootd-build/RPMS/*/${REPO}-*.rpm
     fi
   }
 
@@ -555,7 +555,10 @@ RUN --mount=type=bind,from=xrootd-build,source=/xrootd-build,target=/xrootd-buil
       # We _also_ need to enable osg-testing, because osg-development
       # only has the latest version of each package (and we may have an
       # older one pinned).
-      dnf install -y --enablerepo=epel-testing --enablerepo=osg-development --enablerepo=osg-testing ${REPO}-${!VER}
+      dnf install -y --enablerepo=epel-testing \
+            --enablerepo=osg-development \
+            --enablerepo=osg-testing \
+            ${REPO}-${!VER}
     fi
   }
 
