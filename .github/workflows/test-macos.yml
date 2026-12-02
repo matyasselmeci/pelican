@@ -43,6 +43,8 @@ jobs:
       # GoReleaser always builds without cgo.
       # On macOS, the race detector does not need cgo.
       CGO_ENABLED: "0"
+      # Starting XRootD under LLDB can take longer than the default 10 seconds.
+      PELICAN_XROOTD_MAXSTARTUPWAIT: 60s
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

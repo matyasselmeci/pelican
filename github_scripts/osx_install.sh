@@ -96,7 +96,11 @@ ninja install
 # Non-interactive LLDB wrapper for the short diagnostic run. Record throw
 # stacks separately from daemon output so they survive even when tests pass.
 real_xrootd="$(command -v xrootd)"
-sudo mv "$real_xrootd" "${real_xrootd}.real"
+# Keep the executable's basename and its @loader_path/../lib layout intact:
+# Pelican detects startup from a line beginning with "------ xrootd ".
+sudo mkdir -p /usr/local/libexec/xrootd-diagnostic/bin
+sudo ln -s /usr/local/lib /usr/local/libexec/xrootd-diagnostic/lib
+sudo mv "$real_xrootd" /usr/local/libexec/xrootd-diagnostic/bin/xrootd
 sudo tee /usr/local/bin/xrootd_lldb.py >/dev/null <<'EOF'
 import os
 import lldb
@@ -117,7 +121,7 @@ sudo tee /usr/local/bin/xrootd >/dev/null <<'EOF'
 #!/bin/bash
 set -eu
 if [ "$#" -eq 1 ] && [ "$1" = "-v" ]; then
-  exec /usr/local/bin/xrootd.real "$@"
+  exec /usr/local/libexec/xrootd-diagnostic/bin/xrootd "$@"
 fi
 
 XROOTD_LLDB_LOG="$(mktemp /tmp/xrootd-lldb.XXXXXX)"
@@ -131,7 +135,7 @@ exec lldb --batch \
   -o 'process handle -p true -s false -n true SIGABRT' \
   -o run \
   -o 'script lldb.debugger.HandleCommand("quit %d" % lldb.debugger.GetSelectedTarget().GetProcess().GetExitStatus())' \
-  -- /usr/local/bin/xrootd.real "$@"
+  -- /usr/local/libexec/xrootd-diagnostic/bin/xrootd "$@"
 EOF
 sudo chmod 755 /usr/local/bin/xrootd
 # Keep reports even if the cache process aborts before Pelican forwards stderr.
