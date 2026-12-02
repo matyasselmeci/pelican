@@ -93,6 +93,30 @@ cmake .. -GNinja \
   -DCMAKE_MODULE_LINKER_FLAGS="-fsanitize=address"
 ninja
 ninja install
+# Non-interactive LLDB wrapper for the short diagnostic run.  Capture the
+# unwinding backtrace at __cxa_throw before libc++ exposes the exception to the
+# catch in CurlWorker::RunStatic, then continue so expected C++ exceptions do
+# not change program behavior.
+real_xrootd="$(command -v xrootd)"
+sudo mv "$real_xrootd" "${real_xrootd}.real"
+sudo tee /usr/local/bin/xrootd >/dev/null <<'EOF'
+#!/bin/bash
+set -u
+
+batch_file="$(mktemp "${TMPDIR:-/tmp}/xrootd-lldb.XXXXXX")"
+cat > "$batch_file" <<'LLDB'
+settings set target.process.stop-on-sharedlibrary-events false
+breakpoint set --name __cxa_throw
+breakpoint command add 1
+bt 50
+continue
+DONE
+run
+LLDB
+
+exec lldb --batch --source "$batch_file" -- /usr/local/bin/xrootd.real "$@"
+EOF
+sudo chmod 755 /usr/local/bin/xrootd
 # Keep reports even if the cache process aborts before Pelican forwards stderr.
 # GITHUB_ENV carries the setting into the subsequent test step.
 export ASAN_OPTIONS="detect_leaks=0:abort_on_error=1:symbolize=1:log_path=/tmp/xrootd-asan"
