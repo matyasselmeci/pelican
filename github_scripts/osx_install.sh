@@ -78,7 +78,8 @@ popd
 git clone https://github.com/matyasselmeci/xrootd.git
 pushd xrootd
 # git checkout v6.2.1-pelican
-git checkout wip/debug-backport
+# git checkout wip/debug-backport
+git checkout fix/xrdclhttp-noop-open
 mkdir xrootd_build
 cd xrootd_build
 cmake .. -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo
