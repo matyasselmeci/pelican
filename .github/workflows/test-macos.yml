@@ -133,16 +133,15 @@ jobs:
             --hide-summary=output \
             --junitfile junit-client.xml \
             -- \
-            -run '^TestRecursiveUploadsAndDownloads|TestSyncUpload|TestObjectPut' \
             -p=2 \
             -timeout=${{ (inputs.race_detection || inputs.full_suite || github.event_name == 'push') && '45m' || '30m' }} \
             ${{ inputs.race_detection && '-race' || '' }} \
             ${{ !(inputs.full_suite || github.event_name == 'push') && '-short' || '' }} \
             -tags=client \
             ./client
-            # ./e2e_fed_tests \
-            # ./local_cache \
-            # ./...
+            ./e2e_fed_tests \
+            ./local_cache \
+            ./...
 
       - name: Wait for macOS crash reports
         if: always()
