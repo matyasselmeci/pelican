@@ -156,6 +156,7 @@ jobs:
             /Library/Logs/DiagnosticReports/*.ips
             /Library/Logs/DiagnosticReports/*.crash
             /tmp/xrootd-asan.*
+            /tmp/xrootd-lldb.*
           if-no-files-found: warn
 
       - name: Run "go test" on server-specific code

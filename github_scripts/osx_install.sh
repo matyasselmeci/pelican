@@ -93,28 +93,45 @@ cmake .. -GNinja \
   -DCMAKE_MODULE_LINKER_FLAGS="-fsanitize=address"
 ninja
 ninja install
-# Non-interactive LLDB wrapper for the short diagnostic run.  Capture the
-# unwinding backtrace at __cxa_throw before libc++ exposes the exception to the
-# catch in CurlWorker::RunStatic, then continue so expected C++ exceptions do
-# not change program behavior.
+# Non-interactive LLDB wrapper for the short diagnostic run. Record throw
+# stacks separately from daemon output so they survive even when tests pass.
 real_xrootd="$(command -v xrootd)"
 sudo mv "$real_xrootd" "${real_xrootd}.real"
+sudo tee /usr/local/bin/xrootd_lldb.py >/dev/null <<'EOF'
+import os
+import lldb
+
+def on_throw(frame, bp_loc, internal_dict):
+    thread = frame.GetThread()
+    process = thread.GetProcess()
+    with open(os.environ["XROOTD_LLDB_LOG"], "a") as report:
+        report.write("\n=== __cxa_throw pid={} thread={} ===\n".format(
+            process.GetProcessID(), thread.GetThreadID()))
+        for index in range(min(thread.GetNumFrames(), 50)):
+            stream = lldb.SBStream()
+            thread.GetFrameAtIndex(index).GetDescription(stream)
+            report.write("#{} {}\n".format(index, stream.GetData()))
+    return False
+EOF
 sudo tee /usr/local/bin/xrootd >/dev/null <<'EOF'
 #!/bin/bash
-set -u
+set -eu
+if [ "$#" -eq 1 ] && [ "$1" = "-v" ]; then
+  exec /usr/local/bin/xrootd.real "$@"
+fi
 
-batch_file="$(mktemp "${TMPDIR:-/tmp}/xrootd-lldb.XXXXXX")"
-cat > "$batch_file" <<'LLDB'
-settings set target.process.stop-on-sharedlibrary-events false
-breakpoint set --name __cxa_throw
-breakpoint command add 1
-bt 50
-continue
-DONE
-run
-LLDB
-
-exec lldb --batch --source "$batch_file" -- /usr/local/bin/xrootd.real "$@"
+XROOTD_LLDB_LOG="$(mktemp /tmp/xrootd-lldb.XXXXXX)"
+export XROOTD_LLDB_LOG
+echo "XRootD LLDB throw log: $XROOTD_LLDB_LOG" >&2
+exec lldb --batch \
+  -o 'settings set target.process.stop-on-sharedlibrary-events false' \
+  -o 'command script import /usr/local/bin/xrootd_lldb.py' \
+  -o 'breakpoint set --name __cxa_throw' \
+  -o 'breakpoint command add -F xrootd_lldb.on_throw 1' \
+  -o 'process handle -p true -s false -n true SIGABRT' \
+  -o run \
+  -o 'script lldb.debugger.HandleCommand("quit %d" % lldb.debugger.GetSelectedTarget().GetProcess().GetExitStatus())' \
+  -- /usr/local/bin/xrootd.real "$@"
 EOF
 sudo chmod 755 /usr/local/bin/xrootd
 # Keep reports even if the cache process aborts before Pelican forwards stderr.
