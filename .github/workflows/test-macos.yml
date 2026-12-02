@@ -157,7 +157,6 @@ jobs:
             ~/Library/Logs/DiagnosticReports/*.crash
             /Library/Logs/DiagnosticReports/*.ips
             /Library/Logs/DiagnosticReports/*.crash
-            /tmp/xrootd-asan.*
             /tmp/xrootd-lldb.*
           if-no-files-found: warn
 

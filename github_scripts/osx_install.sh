@@ -81,20 +81,11 @@ pushd xrootd
 git checkout wip/debug-backport
 mkdir xrootd_build
 cd xrootd_build
-# Instrument XRootD and its bundled XrdClHttp plugin, including the executable
-# and shared libraries, so ASan can report invalid accesses during the test.
-asan_flags="-fsanitize=address -fno-omit-frame-pointer"
-cmake .. -GNinja \
-  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-  -DCMAKE_C_FLAGS="$asan_flags" \
-  -DCMAKE_CXX_FLAGS="$asan_flags" \
-  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" \
-  -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address" \
-  -DCMAKE_MODULE_LINKER_FLAGS="-fsanitize=address"
+cmake .. -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ninja
 ninja install
-# Non-interactive LLDB wrapper for the short diagnostic run. Record throw
-# stacks separately from daemon output so they survive even when tests pass.
+# Non-interactive LLDB wrapper for the short diagnostic run. Record only
+# std::system_error throw stacks, separately from daemon output.
 real_xrootd="$(command -v xrootd)"
 # Keep the executable's basename and its @loader_path/../lib layout intact:
 # Pelican detects startup from a line beginning with "------ xrootd ".
@@ -108,13 +99,18 @@ import lldb
 def on_throw(frame, bp_loc, internal_dict):
     thread = frame.GetThread()
     process = thread.GetProcess()
+    frames = []
+    for index in range(min(thread.GetNumFrames(), 50)):
+        stream = lldb.SBStream()
+        thread.GetFrameAtIndex(index).GetDescription(stream)
+        frames.append(stream.GetData())
+    if not any("system_error" in frame for frame in frames):
+        return False
     with open(os.environ["XROOTD_LLDB_LOG"], "a") as report:
-        report.write("\n=== __cxa_throw pid={} thread={} ===\n".format(
+        report.write("\n=== system_error throw pid={} thread={} ===\n".format(
             process.GetProcessID(), thread.GetThreadID()))
-        for index in range(min(thread.GetNumFrames(), 50)):
-            stream = lldb.SBStream()
-            thread.GetFrameAtIndex(index).GetDescription(stream)
-            report.write("#{} {}\n".format(index, stream.GetData()))
+        for index, frame in enumerate(frames):
+            report.write("#{} {}\n".format(index, frame))
     return False
 EOF
 sudo tee /usr/local/bin/xrootd >/dev/null <<'EOF'
@@ -138,12 +134,6 @@ exec lldb --batch \
   -- /usr/local/libexec/xrootd-diagnostic/bin/xrootd "$@"
 EOF
 sudo chmod 755 /usr/local/bin/xrootd
-# Keep reports even if the cache process aborts before Pelican forwards stderr.
-# GITHUB_ENV carries the setting into the subsequent test step.
-export ASAN_OPTIONS="detect_leaks=0:abort_on_error=1:symbolize=1:log_path=/tmp/xrootd-asan"
-if [ -n "${GITHUB_ENV:-}" ]; then
-  echo "ASAN_OPTIONS=$ASAN_OPTIONS" >> "$GITHUB_ENV"
-fi
 # xrootd 6: install the config for the http plugin so xrootd knows how to handle http URLs
 # Can't use curl-plugin.conf from xrdcl-pelican because that refers to libXrdClCurl.so
 # instead of libXrdClHttp.so (new in xrootd 6)
