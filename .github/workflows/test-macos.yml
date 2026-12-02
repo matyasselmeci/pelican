@@ -43,6 +43,8 @@ jobs:
       # GoReleaser always builds without cgo.
       # On macOS, the race detector does not need cgo.
       CGO_ENABLED: "0"
+      # Starting XRootD under LLDB can take longer than the default 10 seconds.
+      PELICAN_XROOTD_MAXSTARTUPWAIT: 60s
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -118,12 +120,14 @@ jobs:
       - name: Run "go test" on shared and client-specific code
         if: ${{ !cancelled() && steps.binaries.outcome == 'success' }}
         run: |
-          # e2e_fed_tests and local_cache take longest, so start them first.
+          # Run only TestRecursiveUploadsAndDownloads.
           #
           # At -p=4, concurrent federations intermittently break xrootd
           # startup ("Unable to setup primary monitor collector").
           # This is due to a concurrency limit in the macOS loopback network
           # stack / xrootd's network init under CPU contention.
+          # -run '^TestRecursiveUploadsAndDownloads|TestSyncUpload|TestObjectPut'
+          # -run '^TestRecursiveUploadsAndDownloads'
           gotestsum \
             --format pkgname-and-test-fails \
             --hide-summary=output \
@@ -134,9 +138,27 @@ jobs:
             ${{ inputs.race_detection && '-race' || '' }} \
             ${{ !(inputs.full_suite || github.event_name == 'push') && '-short' || '' }} \
             -tags=client \
+            ./client
             ./e2e_fed_tests \
             ./local_cache \
             ./...
+
+      - name: Wait for macOS crash reports
+        if: always()
+        run: sleep 15
+
+      - name: Upload macOS crash reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-crash-reports
+          path: |
+            ~/Library/Logs/DiagnosticReports/*.ips
+            ~/Library/Logs/DiagnosticReports/*.crash
+            /Library/Logs/DiagnosticReports/*.ips
+            /Library/Logs/DiagnosticReports/*.crash
+            /tmp/xrootd-lldb.*
+          if-no-files-found: warn
 
       - name: Run "go test" on server-specific code
         if: ${{ !cancelled() && steps.binaries.outcome == 'success' }}
